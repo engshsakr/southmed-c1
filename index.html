@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>بيانات مباني SouthMED C1</title>
-<meta name="theme-color" content="#0f3d5e">
+<title>CP SMed – بيانات المباني</title>
+<meta name="theme-color" content="#1f5386">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="بيانات المباني">
+<meta name="apple-mobile-web-app-title" content="CP SMed">
 <style>
   :root {
     --ink: #13212c;
     --muted: #556270;
-    --brand: #0f3d5e;
-    --accent: #d9822b;
+    --brand: #1f5386;
+    --accent: #e0480c;
     --bg: #f3f5f7;
     --card: #ffffff;
     --line: #dde3e8;
@@ -36,7 +36,11 @@
     color: #fff;
     padding: calc(18px + env(safe-area-inset-top)) 20px 18px;
   }
-  header h1 { margin: 0; font-size: 22px; font-weight: 700; }
+  header .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  header .logo { background: #fff; border-radius: 8px; padding: 5px 8px; line-height: 0; flex-shrink: 0; }
+  header .logo img { height: 24px; width: auto; display: block; }
+  header h1 { margin: 0; font-size: 20px; font-weight: 700; white-space: nowrap; }
+  .sig { margin-top: 10px; font-size: 13px; direction: ltr; letter-spacing: .2px; }
   header p { margin: 4px 0 0; font-size: 15px; opacity: .85; }
   main { padding: 20px 16px 32px; max-width: 520px; margin: 0 auto; }
   label { display: block; font-weight: 700; margin-bottom: 8px; font-size: 18px; }
@@ -116,7 +120,10 @@
 </head>
 <body>
 <header>
-  <h1>بيانات مباني المشروع</h1>
+  <div class="top">
+    <h1>بيانات مباني المشروع</h1>
+    <span class="logo"><img src="logo-cp.png" alt="كونكريت بلس"></span>
+  </div>
   <p>مشروع SouthMED – منطقة C1 بالساحل الشمالي</p>
 </header>
 
@@ -146,7 +153,8 @@
   var q = document.getElementById("q");
 
   document.getElementById("foot").innerHTML =
-    "آخر تحديث للبيانات: " + D.updated + "<br>مصدر البيانات: " + D.source + "<br>عدد المباني: " + D.rows.length + " – إصدار 1.0";
+    "آخر تحديث للبيانات: " + D.updated + "<br>مصدر البيانات: " + D.source + "<br>عدد المباني: " + D.rows.length + " – إصدار 1.1" +
+    '<div class="sig">Developed by Eng. Sherif Sakr</div>';
 
   function normalize(s) {
     s = String(s || "");
