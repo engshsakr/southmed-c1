@@ -110,6 +110,39 @@
     font-size: 19px;
     font-weight: 700;
   }
+  .banner {
+    margin: 0 0 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 600;
+    display: none;
+  }
+  .banner.show { display: block; }
+  .banner.info { background: #e3eef9; color: #174a7c; border: 1px solid #c4dbf2; }
+  .banner.ok { background: #e6f4ea; color: #1e6b34; border: 1px solid #c3e6cd; }
+  .banner.warn { background: #fff4e0; color: #8a4b00; border: 1px solid #f5d9a8; }
+  .tools { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+  .tools button {
+    flex: 1 1 140px;
+    min-height: 50px;
+    font-size: 17px;
+    background: #fff;
+    color: var(--brand);
+    border: 2px solid var(--brand);
+  }
+  .tools button[hidden] { display: none; }
+  .tip { color: var(--muted); font-size: 15px; margin: 10px 2px 0; display: none; }
+  .tip.show { display: block; }
+  .disclaimer {
+    margin: 22px 0 0;
+    padding: 12px 14px;
+    border-right: 4px solid var(--accent);
+    background: #fff;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 14px;
+  }
   footer {
     color: var(--muted);
     font-size: 14px;
@@ -128,6 +161,7 @@
 </header>
 
 <main>
+  <div class="banner" id="banner" role="status" aria-live="polite"></div>
   <form id="f" autocomplete="off">
     <label for="q">رقم المبنى</label>
     <div class="search">
@@ -138,6 +172,14 @@
   </form>
 
   <div class="result" id="out" aria-live="polite"></div>
+
+  <div class="tools">
+    <button type="button" id="installBtn" hidden>ثبّت التطبيق على الموبايل</button>
+    <button type="button" id="shareBtn">شارك التطبيق</button>
+  </div>
+  <p class="tip" id="tip"></p>
+
+  <p class="disclaimer">الأداة دي للمساعدة السريعة بس. أي معلومة لازم تتأكد منها مع المكتب الفني أو الجهة المسؤولة قبل التنفيذ.</p>
 </main>
 
 <footer id="foot"></footer>
@@ -145,16 +187,74 @@
 <script src="data.js"></script>
 <script>
 (function () {
-  var D = window.SM_DATA;
+  var APP_VERSION = "1.2";
   var byNo = {};
-  D.rows.forEach(function (r) { byNo[String(r[0])] = r; });
-
+  var D = null;
   var out = document.getElementById("out");
   var q = document.getElementById("q");
+  var banner = document.getElementById("banner");
+  var bannerTimer = null;
+  var lastQuery = "";
 
-  document.getElementById("foot").innerHTML =
-    "آخر تحديث للبيانات: " + D.updated + "<br>مصدر البيانات: " + D.source + "<br>عدد المباني: " + D.rows.length + " – إصدار 1.1" +
-    '<div class="sig">Developed by Eng. Sherif Sakr</div>';
+  function store(key, val) {
+    try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); } catch (e) { return null; }
+  }
+
+  function showBanner(text, kind, autoHide) {
+    clearTimeout(bannerTimer);
+    banner.textContent = text;
+    banner.className = "banner show " + kind;
+    if (autoHide) bannerTimer = setTimeout(function () { banner.className = "banner"; }, 6000);
+  }
+
+  function useData(data) {
+    D = data;
+    byNo = {};
+    D.rows.forEach(function (r) { byNo[String(r[0])] = r; });
+    document.getElementById("foot").innerHTML =
+      "آخر تحديث للبيانات: " + D.updated + "<br>مصدر البيانات: " + D.source +
+      "<br>عدد المباني: " + D.rows.length + " – إصدار " + APP_VERSION +
+      '<div class="sig">Developed by Eng. Sherif Sakr</div>';
+  }
+
+  // رسالة حالة البيانات عند الفتح أو عند الرجوع للنت
+  function announce(isRecheck) {
+    var seenV = store("sm_seen_version");
+    var seenTxt = store("sm_seen_updated");
+    if (!navigator.onLine) {
+      showBanner("إنت مش متصل بالنت. البيانات المعروضة آخر تحديث لها يوم " + D.updated + ".", "warn", false);
+    } else if (seenV && seenV !== D.version) {
+      showBanner("اتحدثت البيانات من " + (seenTxt || "نسخة قديمة") + " لـ " + D.updated + ". عندك دلوقتي آخر تحديث.", "ok", false);
+    } else {
+      showBanner("عندك آخر تحديث للبيانات بتاريخ " + D.updated + ".", "info", true);
+    }
+    store("sm_seen_version", D.version);
+    store("sm_seen_updated", D.updated);
+  }
+
+  // لما النت يرجع أو التطبيق يتفتح تاني: نجيب أحدث بيانات من غير ما المستخدم يعمل حاجة
+  var checking = false;
+  function refreshData() {
+    if (!navigator.onLine || checking) return;
+    checking = true;
+    var old = window.SM_DATA;
+    var sc = document.createElement("script");
+    sc.src = "data.js?t=" + Date.now();
+    sc.onload = function () {
+      checking = false;
+      var fresh = window.SM_DATA;
+      if (fresh && fresh.rows && fresh.version) {
+        useData(fresh);
+        if (lastQuery) show(lastQuery);
+      } else {
+        window.SM_DATA = old;
+      }
+      announce(true);
+      sc.remove();
+    };
+    sc.onerror = function () { checking = false; sc.remove(); };
+    document.body.appendChild(sc);
+  }
 
   function normalize(s) {
     s = String(s || "");
@@ -176,6 +276,7 @@
       out.innerHTML = '<div class="error">اكتب رقم المبنى الأول.</div>';
       return;
     }
+    lastQuery = n;
     var r = byNo[n];
     if (!r) {
       out.innerHTML = '<div class="error">رقم المبنى ' + esc(n) + ' مش موجود في البيانات. اتأكد من الرقم، أو اسأل المكتب الفني.</div>';
@@ -188,7 +289,7 @@
         '<div class="row"><span class="k">المنطقة</span><span class="v">' + esc(r[2]) + '</span></div>' +
         '<div class="row"><span class="k">عدد الخوازيق</span><span class="v">' + esc(r[3]) + '</span></div>' +
         '<div class="row"><span class="k">طول الخازوق</span><span class="v rtl">' + esc(r[4]) + ' <small>متر</small></span></div>' +
-        '<p class="note">طول الخازوق هو الطول الفعلي بعد تكسير رأس الخازوق.</p>' +
+        '<p class="note">طول الخازوق هو الطول الفعلي بعد تكسير رأس الخازوق. البيانات بتاريخ ' + esc(D.updated) + '.</p>' +
       '</div>';
   }
 
@@ -197,6 +298,67 @@
     show(q.value);
     q.blur();
   });
+
+  // التثبيت والمشاركة
+  var tip = document.getElementById("tip");
+  var installBtn = document.getElementById("installBtn");
+  var deferredPrompt = null;
+  var ua = navigator.userAgent || "";
+  var isStandalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+  var isIOS = /iPhone|iPad|iPod/i.test(ua);
+  var inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\//i.test(ua);
+
+  function showTip(t) { tip.textContent = t; tip.className = "tip show"; }
+
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    if (!isStandalone) installBtn.hidden = false;
+  });
+  window.addEventListener("appinstalled", function () {
+    installBtn.hidden = true;
+    showTip("التطبيق اتثبت. هتلاقي أيقونة CP SMed على الشاشة الرئيسية.");
+  });
+
+  if (!isStandalone) {
+    if (inApp) {
+      installBtn.hidden = false;
+    } else if (isIOS) {
+      installBtn.hidden = false;
+    }
+  }
+
+  installBtn.addEventListener("click", function () {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then(function () { deferredPrompt = null; installBtn.hidden = true; });
+    } else if (inApp) {
+      showTip("عشان تثبّت التطبيق، افتح اللينك في متصفح Chrome أو Safari الأول (من النقط التلاتة اختار الفتح في المتصفح).");
+    } else if (isIOS) {
+      showTip("على آيفون: اضغط زرار المشاركة تحت في Safari، وبعدين اختار Add to Home Screen.");
+    } else {
+      showTip("من قايمة المتصفح (النقط التلاتة) اختار Install app أو Add to Home screen.");
+    }
+  });
+
+  var appUrl = location.origin + location.pathname.replace(/index\.html$/, "");
+  document.getElementById("shareBtn").addEventListener("click", function () {
+    var data = { title: "CP SMed", text: "صفحة بيانات مباني مشروع SouthMED منطقة C1: النموذج والمنطقة وعدد الخوازيق وطولها.", url: appUrl };
+    if (navigator.share) {
+      navigator.share(data).catch(function () {});
+    } else if (navigator.clipboard) {
+      navigator.clipboard.writeText(appUrl).then(function () { showTip("اتنسخ اللينك، ابعته لزميلك."); }, function () { showTip("اللينك: " + appUrl); });
+    } else {
+      showTip("اللينك: " + appUrl);
+    }
+  });
+
+  // التشغيل
+  useData(window.SM_DATA);
+  announce(false);
+  window.addEventListener("online", refreshData);
+  window.addEventListener("offline", function () { announce(true); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) refreshData(); });
 
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     navigator.serviceWorker.register("sw.js").catch(function () {});
