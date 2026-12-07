@@ -101,6 +101,7 @@
   .row .v small { font-size: 16px; font-weight: 400; color: var(--muted); }
   .row .v.rtl { direction: rtl; }
   .note { color: var(--muted); font-size: 14px; padding: 0 16px 14px; }
+  .flag { margin: 0 16px 12px; padding: 12px 14px; background: #fff4e0; color: #8a4b00; border: 1px solid #f5d9a8; border-radius: 10px; font-size: 16px; font-weight: 700; }
   .error {
     background: #fdecea;
     color: var(--bad);
@@ -187,7 +188,7 @@
 <script src="data.js"></script>
 <script>
 (function () {
-  var APP_VERSION = "1.2";
+  var APP_VERSION = "1.3";
   var byNo = {};
   var D = null;
   var out = document.getElementById("out");
@@ -289,6 +290,7 @@
         '<div class="row"><span class="k">المنطقة</span><span class="v">' + esc(r[2]) + '</span></div>' +
         '<div class="row"><span class="k">عدد الخوازيق</span><span class="v">' + esc(r[3]) + '</span></div>' +
         '<div class="row"><span class="k">طول الخازوق</span><span class="v rtl">' + esc(r[4]) + ' <small>متر</small></span></div>' +
+        (r[5] ? '<div class="flag">⚠️ أطوال الخوازيق في المبنى ده عليها ملاحظة فنية. ارجع للمكتب الفني قبل أي استخدام.</div>' : '') +
         '<p class="note">طول الخازوق هو الطول الفعلي بعد تكسير رأس الخازوق. البيانات بتاريخ ' + esc(D.updated) + '.</p>' +
       '</div>';
   }
