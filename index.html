@@ -188,7 +188,7 @@
 <script src="data.js"></script>
 <script>
 (function () {
-  var APP_VERSION = "1.3";
+  var APP_VERSION = "1.4";
   var byNo = {};
   var D = null;
   var out = document.getElementById("out");
@@ -218,13 +218,20 @@
       '<div class="sig">Developed by Eng. Sherif Sakr</div>';
   }
 
-  // رسالة حالة البيانات عند الفتح أو عند الرجوع للنت
-  function announce(isRecheck) {
+  // رسالة حالة البيانات. confirmed معناها إن البيانات وصلت من النت فعلاً في آخر مراجعة
+  var confirmed = false;
+  function announce() {
     var seenV = store("sm_seen_version");
     var seenTxt = store("sm_seen_updated");
     if (!navigator.onLine) {
-      showBanner("إنت مش متصل بالنت. البيانات المعروضة آخر تحديث لها يوم " + D.updated + ".", "warn", false);
-    } else if (seenV && seenV !== D.version) {
+      showBanner("إنت مش متصل بالنت. المعروض قدامك نسخة متخزنة، وآخر تحديث ليها يوم " + D.updated + ".", "warn", false);
+      return;
+    }
+    if (!confirmed) {
+      showBanner("مقدرناش نوصل لآخر تحديث دلوقتي. المعروض قدامك نسخة متخزنة بتاريخ " + D.updated + "، وممكن يكون فيه أحدث منها.", "warn", false);
+      return;
+    }
+    if (seenV && seenV !== D.version) {
       showBanner("اتحدثت البيانات من " + (seenTxt || "نسخة قديمة") + " لـ " + D.updated + ". عندك دلوقتي آخر تحديث.", "ok", false);
     } else {
       showBanner("عندك آخر تحديث للبيانات بتاريخ " + D.updated + ".", "info", true);
@@ -233,28 +240,47 @@
     store("sm_seen_updated", D.updated);
   }
 
-  // لما النت يرجع أو التطبيق يتفتح تاني: نجيب أحدث بيانات من غير ما المستخدم يعمل حاجة
-  var checking = false;
-  function refreshData() {
-    if (!navigator.onLine || checking) return;
-    checking = true;
+  // بنشغّل نص data.js اللي وصل. لو طلع مش بيانات سليمة، بنرجع للبيانات اللي كانت معروضة
+  function runData(text) {
     var old = window.SM_DATA;
+    window.SM_DATA = null;
     var sc = document.createElement("script");
-    sc.src = "data.js?t=" + Date.now();
-    sc.onload = function () {
-      checking = false;
-      var fresh = window.SM_DATA;
-      if (fresh && fresh.rows && fresh.version) {
-        useData(fresh);
-        if (lastQuery) show(lastQuery);
-      } else {
-        window.SM_DATA = old;
-      }
-      announce(true);
-      sc.remove();
-    };
-    sc.onerror = function () { checking = false; sc.remove(); };
+    sc.textContent = text;
     document.body.appendChild(sc);
+    sc.remove();
+    var fresh = window.SM_DATA;
+    if (fresh && fresh.rows && fresh.version) return fresh;
+    window.SM_DATA = old;
+    return null;
+  }
+
+  // عند الفتح، ولما النت يرجع، ولما التطبيق يتفتح تاني: نجيب أحدث بيانات من غير ما المستخدم يعمل حاجة
+  var checking = false;
+  var checkAgain = false;
+  function refreshData() {
+    if (!navigator.onLine) { confirmed = false; announce(); return; }
+    if (checking) { checkAgain = true; return; }
+    checking = true;
+    checkAgain = false;
+    var viaWorker = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+    function done(ok) {
+      checking = false;
+      confirmed = ok;
+      announce();
+      if (!ok && checkAgain) refreshData();
+    }
+    fetch("data.js?t=" + Date.now(), { cache: "no-store" }).then(function (res) {
+      // لو sw.js هو اللي رد، لازم علامة النت تكون موجودة. من غيرها الرد نسخة متخزنة
+      var fromNet = res.ok && (!viaWorker || res.headers.get("X-SM-Source") === "network");
+      return res.text().then(function (text) {
+        var fresh = res.ok ? runData(text) : null;
+        if (fresh) {
+          useData(fresh);
+          if (lastQuery) show(lastQuery);
+        }
+        return !!(fresh && fromNet);
+      });
+    }).then(done, function () { done(false); });
   }
 
   function normalize(s) {
@@ -357,12 +383,17 @@
 
   // التشغيل
   useData(window.SM_DATA);
-  announce(false);
+  if (navigator.onLine) showBanner("بنتأكد من آخر تحديث. البيانات المعروضة بتاريخ " + D.updated + ".", "info", false);
+  refreshData();
   window.addEventListener("online", refreshData);
-  window.addEventListener("offline", function () { announce(true); });
+  window.addEventListener("offline", function () { confirmed = false; announce(); });
   document.addEventListener("visibilitychange", function () { if (!document.hidden) refreshData(); });
 
   if ("serviceWorker" in navigator && location.protocol === "https:") {
+    // أول ما sw.js الجديد يستلم الصفحة، نراجع تاني لو المراجعة الأولى ماتأكدتش
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (checking || !confirmed) refreshData();
+    });
     navigator.serviceWorker.register("sw.js").catch(function () {});
   }
 })();
